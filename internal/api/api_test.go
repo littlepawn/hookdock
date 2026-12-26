@@ -229,6 +229,116 @@ func TestChannelConfigMaskedForNonManager(t *testing.T) {
 	}
 }
 
+func TestEndpointSecretMaskedEverywhere(t *testing.T) {
+	ts, _ := newTestServer(t)
+	secret := "super-secret-value-1234"
+	code, b := call(t, ts, http.MethodPost, "/api/endpoints", "", map[string]any{
+		"slug": "sec-ep", "title": "加密端点", "auth": "token", "secret": secret,
+	})
+	if code != 200 {
+		t.Fatalf("create endpoint: %d %s", code, b)
+	}
+	if bytes.Contains(b, []byte(secret)) {
+		t.Fatalf("POST /api/endpoints leaked plaintext secret: %s", b)
+	}
+	var ep store.Endpoint
+	decode(t, b, &ep)
+	if ep.Secret == "" || ep.Secret == secret {
+		t.Fatalf("expected masked secret, got %q", ep.Secret)
+	}
+
+	code, b = call(t, ts, http.MethodGet, "/api/overview", "", nil)
+	if code != 200 {
+		t.Fatalf("overview: %d %s", code, b)
+	}
+	if bytes.Contains(b, []byte(secret)) {
+		t.Fatalf("GET /api/overview leaked plaintext secret: %s", b)
+	}
+}
+
+func TestNeedAnyPermNoDoubleWrite(t *testing.T) {
+	ts, st := newTestServer(t)
+	code, b := call(t, ts, http.MethodPost, "/api/endpoints", "", map[string]any{
+		"slug": "job-read-ep", "title": "仅任务读", "auth": "none",
+	})
+	if code != 200 {
+		t.Fatalf("create endpoint: %d %s", code, b)
+	}
+
+	plain := "hk_test_job_reader"
+	sum := sha256.Sum256([]byte(plain))
+	tok := &store.Token{Name: "只读任务", Role: "operator", Perms: []string{PermJobRead}, Enabled: true}
+	if err := st.CreateToken(tok, hex.EncodeToString(sum[:])); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []string{"/api/endpoints/job-read-ep", "/api/endpoints/job-read-ep/rules"} {
+		code, b = call(t, ts, http.MethodGet, p, plain, nil)
+		if code != 200 {
+			t.Fatalf("GET %s expected 200, got %d %s", p, code, b)
+		}
+		if !json.Valid(b) {
+			t.Fatalf("GET %s returned invalid/double-written JSON: %s", p, b)
+		}
+	}
+}
+
+func TestJobActionMethodChecks(t *testing.T) {
+	ts, _ := newTestServer(t)
+	code, b := call(t, ts, http.MethodPost, "/api/jobs", "", map[string]any{
+		"name": "mcheck", "schedule": "@every 5m", "exec_argv": `["/bin/true"]`,
+	})
+	if code != 200 {
+		t.Fatalf("create job: %d %s", code, b)
+	}
+	var j store.Job
+	decode(t, b, &j)
+
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/jobs/" + j.ID + "/toggle"},
+		{http.MethodGet, "/api/jobs/" + j.ID + "/run"},
+		{http.MethodPost, "/api/jobs/" + j.ID + "/runs"},
+	} {
+		code, b = call(t, ts, tc.method, tc.path, "", nil)
+		if code != http.StatusMethodNotAllowed {
+			t.Fatalf("%s %s expected 405, got %d %s", tc.method, tc.path, code, b)
+		}
+	}
+}
+
+func TestTokenUpdateClearsNote(t *testing.T) {
+	ts, _ := newTestServer(t)
+	code, b := call(t, ts, http.MethodPost, "/api/tokens", "", map[string]any{
+		"name": "note-test", "role": "admin", "note": "初始备注",
+	})
+	if code != 200 {
+		t.Fatalf("create token: %d %s", code, b)
+	}
+	var resp struct {
+		Token store.Token `json:"token"`
+		Plain string      `json:"plain"`
+	}
+	decode(t, b, &resp)
+	if resp.Plain == "" || resp.Token.Note != "初始备注" {
+		t.Fatalf("unexpected create resp: %#v", resp)
+	}
+
+	code, b = call(t, ts, http.MethodPut, "/api/tokens/"+strconv.FormatInt(resp.Token.ID, 10), resp.Plain, map[string]any{
+		"note": "",
+	})
+	if code != 200 {
+		t.Fatalf("update token: %d %s", code, b)
+	}
+	var updated store.Token
+	decode(t, b, &updated)
+	if updated.Note != "" {
+		t.Fatalf("expected note cleared, got %q", updated.Note)
+	}
+}
+
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)

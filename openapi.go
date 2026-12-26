@@ -9,7 +9,7 @@ var openapiDoc = map[string]any{
 	"openapi": "3.1.0",
 	"info": map[string]any{
 		"title":       "hookdock API",
-		"version":     "0.2.1",
+		"version":     "0.3.0",
 		"description": "Webhook 接收 + 规则触发定时任务的网关。POST 任意 body 到 /hook/{slug} 即可留档，命中规则时自动生成可重试的定时任务；任务成功或重试用尽后可推送到 Bark、企业微信、钉钉、飞书、Telegram、Slack、Discord 等渠道。",
 	},
 	"servers": []map[string]any{{"url": "/", "description": "当前实例"}},
@@ -92,8 +92,8 @@ var openapiDoc = map[string]any{
 		"/api/overview": map[string]any{
 			"get": map[string]any{
 				"summary": "概览统计", "operationId": "overview", "tags": []string{"admin"},
-				"security":  []map[string]any{{"AdminToken": []string{}}},
-				"responses": map[string]any{"200": map[string]any{"description": "统计 + 端点 + 最近请求/运行"}},
+				"security":  []map[string]any{{"ApiToken": []string{}}},
+				"responses": map[string]any{"200": map[string]any{"description": "统计（含 hourly/hourly_runs/hourly_fail）+ 脱敏端点 + 最近请求/运行"}},
 			},
 		},
 		"/api/endpoints": map[string]any{

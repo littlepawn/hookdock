@@ -140,3 +140,36 @@ func TestOpenTwiceMigratesIdempotently(t *testing.T) {
 		t.Fatalf("data lost after reopen: %#v", got)
 	}
 }
+
+func TestStatsHourlyRuns(t *testing.T) {
+	s := openTest(t)
+	j := &Job{Name: "stat-job", Schedule: "@every 1m", ExecArgv: `["true"]`, Payload: "{}", Enabled: true}
+	if err := s.CreateJob(j); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnqueueRun("r1", j.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnqueueRun("r2", j.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	code := int64(0)
+	if err := s.FinishRun("r1", "succeeded", &code, "ok", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	code = 1
+	if err := s.FinishRun("r2", "dead", &code, "", false, "boom"); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := s.Stats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.HourlyRuns) != 24 || len(st.HourlyFail) != 24 {
+		t.Fatalf("expected 24 buckets, got runs=%d fail=%d", len(st.HourlyRuns), len(st.HourlyFail))
+	}
+	if st.HourlyRuns[23] != 2 || st.HourlyFail[23] != 1 {
+		t.Fatalf("expected current hour runs=2 fail=1, got runs=%d fail=%d", st.HourlyRuns[23], st.HourlyFail[23])
+	}
+}

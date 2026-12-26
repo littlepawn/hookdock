@@ -6,6 +6,7 @@ import {
   Card,
   CardBody,
   CardTitle,
+  ConfirmDialog,
   Empty,
   Field,
   Input,
@@ -21,8 +22,7 @@ const GROUP_LABEL = { domestic: '国内', international: '国际', generic: '通
 function defaultsFor(def) {
   const cfg = {}
   for (const f of def?.fields || []) {
-    if (f.default) cfg[f.key] = f.default
-    else cfg[f.key] = ''
+    cfg[f.key] = f.default || ''
   }
   return cfg
 }
@@ -104,7 +104,9 @@ function ChannelForm({ channel, types, onDone, onCancel, trigger }) {
 
   if (!open) {
     return trigger ? (
-      <span onClick={openForm}>{trigger}</span>
+      <span className="inline-flex" onClick={openForm}>
+        {trigger}
+      </span>
     ) : (
       <Button variant="primary" onClick={openForm}>
         新建渠道
@@ -129,7 +131,7 @@ function ChannelForm({ channel, types, onDone, onCancel, trigger }) {
   }
 
   return (
-    <Card hover={false}>
+    <Card className="w-full">
       <CardBody>
         <CardTitle hint={editing ? `渠道 ${channel.id}` : '配置一次，可被多个任务复用'}>
           {editing ? '编辑推送渠道' : '新建推送渠道'}
@@ -157,31 +159,27 @@ function ChannelForm({ channel, types, onDone, onCancel, trigger }) {
           </Field>
           {(def?.fields || []).map((f) => (
             <div key={f.key} className={f.type === 'textarea' ? 'md:col-span-2' : ''}>
-              <ConfigField
-                f={f}
-                value={config[f.key]}
-                onChange={(v) => setCfg(f.key, v)}
-              />
+              <ConfigField f={f} value={config[f.key]} onChange={(v) => setCfg(f.key, v)} />
             </div>
           ))}
         </div>
-        <label className="mt-3 flex items-center gap-2 text-[13px] text-[#323130]">
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-[13px] text-[var(--ink-1)]">
           <input
             type="checkbox"
             checked={enabled}
             onChange={(e) => setEnabled(e.target.checked)}
-            className="size-4 accent-[#0078d4]"
+            className="size-4 accent-[var(--accent)]"
           />
           启用
         </label>
         {err ? (
-          <p role="alert" className="mt-3 rounded-md bg-[#fde7e9] px-3 py-2 text-[12.5px] text-[#a4262c]">
+          <p role="alert" className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3 py-2 text-[12.5px] text-[var(--danger-text)]">
             {err}
           </p>
         ) : null}
         <div className="mt-4 flex gap-2">
           <Button variant="primary" onClick={submit} disabled={busy}>
-            {busy ? <Spinner className="border-white/40 border-t-white" /> : null}{' '}
+            {busy ? <Spinner className="border-white/40 border-t-white" /> : null}
             {editing ? '保存' : '创建'}
           </Button>
           <Button
@@ -202,6 +200,7 @@ function ChannelForm({ channel, types, onDone, onCancel, trigger }) {
 function ChannelCard({ ch, typeMeta, types, onChanged }) {
   const [busy, setBusy] = React.useState('')
   const [msg, setMsg] = React.useState(null)
+  const [confirmDel, setConfirmDel] = React.useState(false)
 
   const test = async () => {
     setBusy('test')
@@ -218,12 +217,12 @@ function ChannelCard({ ch, typeMeta, types, onChanged }) {
   }
 
   return (
-    <Card className="flex flex-col">
+    <Card hover className="flex flex-col">
       <CardBody className="flex flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-semibold text-[#323130]">{ch.name}</h2>
-            <p className="mt-0.5 text-[11.5px] text-[#a19f9d]">
+            <h2 className="truncate text-[15px] font-semibold text-[var(--ink-1)]">{ch.name}</h2>
+            <p className="mt-0.5 text-[12px] text-[var(--ink-3)]">
               {typeMeta?.label || ch.type}
               {typeMeta?.group ? ` · ${GROUP_LABEL[typeMeta.group]}` : ''}
             </p>
@@ -231,61 +230,68 @@ function ChannelCard({ ch, typeMeta, types, onChanged }) {
           <Badge tone={ch.enabled ? 'green' : 'gray'}>{ch.enabled ? '启用' : '停用'}</Badge>
         </div>
 
-        <p className="mt-3 text-[11.5px] text-[#a19f9d]">
-          {ch.last_sent_at ? `最近发送 ${relTime(ch.last_sent_at)}` : '尚未发送'}
+        <p className="mt-3 text-[12px] text-[var(--ink-3)] tabular-nums">
+          {ch.last_sent_at ? `最近发送 ${relTime(ch.last_sent_at)}` : '尚未发送过消息'}
         </p>
+
         {ch.last_error ? (
-          <p className="mt-1 rounded-md bg-[#fdf3f4] px-2.5 py-1.5 text-[11.5px] text-[#a4262c] break-all">
+          <p className="mt-1.5 rounded-lg bg-[var(--danger-bg)] px-2.5 py-1.5 text-[12px] text-[var(--danger-text)] break-all">
             {ch.last_error}
           </p>
+        ) : ch.last_sent_at ? (
+          <p className="mt-1.5 text-[12px] text-[var(--ok-text)]">最近一次投递正常</p>
         ) : (
-          <p className="mt-1 text-[11.5px] text-[#0b8f52]">最近一次投递正常</p>
+          <p className="mt-1.5 text-[12px] text-[var(--ink-3)]">配置就绪，可点击「发送测试」验证连通性</p>
         )}
 
         {msg ? (
           <p
             className={cx(
-              'mt-2 rounded-md px-2.5 py-1.5 text-[11.5px] break-all',
-              msg.ok ? 'bg-[#eefbf4] text-[#0b6a3d]' : 'bg-[#fde7e9] text-[#a4262c]'
+              'mt-2 rounded-lg px-2.5 py-1.5 text-[12px] break-all',
+              msg.ok ? 'bg-[var(--ok-bg)] text-[var(--ok-text)]' : 'bg-[var(--danger-bg)] text-[var(--danger-text)]'
             )}
           >
             {msg.text}
           </p>
         ) : null}
 
-        <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-[#f0f0f0] pt-3 mt-3">
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-[var(--border-1)] pt-3 mt-4">
           <Button variant="primary" size="sm" disabled={!!busy} onClick={test}>
-            {busy === 'test' ? <Spinner className="border-white/40 border-t-white" /> : null} 发送测试
+            {busy === 'test' ? <Spinner className="border-white/40 border-t-white" /> : null}
+            发送测试
           </Button>
           <ChannelForm
             channel={ch}
             types={types}
             onDone={onChanged}
             trigger={
-              <button
-                type="button"
-                className="inline-flex h-8 items-center rounded-md border border-[#e1e1e1] bg-white px-3 text-[13px] font-semibold text-[#323130] shadow-fluent2 transition-all duration-150 ease-out hover:-translate-y-0.5 hover:bg-[#f3f2f1] hover:shadow-fluent4 active:scale-[0.97] active:translate-y-0 active:shadow-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4] focus-visible:ring-offset-2"
-              >
+              <Button variant="secondary" size="sm">
                 编辑
-              </button>
+              </Button>
             }
           />
-          <button
-            onClick={async () => {
-              if (!confirm(`删除渠道「${ch.name}」？已绑定它的任务将不再推送。`)) return
-              try {
-                await api.deleteChannel(ch.id)
-                onChanged && onChanged()
-              } catch (e) {
-                setMsg({ ok: false, text: e.message })
-              }
-            }}
-            className="ml-auto rounded-md px-2 h-8 text-[12px] font-semibold text-[#e81123] transition-all duration-150 ease-out hover:bg-[#fdf3f4] active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4] focus-visible:ring-offset-2"
-          >
+          <Button variant="danger" size="sm" className="ml-auto" onClick={() => setConfirmDel(true)}>
             删除
-          </button>
+          </Button>
         </div>
       </CardBody>
+
+      <ConfirmDialog
+        open={confirmDel}
+        title={`删除渠道「${ch.name}」？`}
+        message="已绑定此渠道的任务将不再收到该渠道的推送通知。"
+        onCancel={() => setConfirmDel(false)}
+        onConfirm={async () => {
+          try {
+            await api.deleteChannel(ch.id)
+            setConfirmDel(false)
+            onChanged && onChanged()
+          } catch (e) {
+            setMsg({ ok: false, text: e.message })
+            setConfirmDel(false)
+          }
+        }}
+      />
     </Card>
   )
 }
@@ -298,8 +304,8 @@ export default function Channels() {
   const load = React.useCallback(async () => {
     try {
       const [cs, ts] = await Promise.all([api.channels(), api.channelTypes()])
-      setChannels(cs)
-      setTypes(ts.types || [])
+      setChannels(cs || [])
+      setTypes(ts?.types || [])
       setErr('')
     } catch (e) {
       setErr(e.message)
@@ -310,39 +316,41 @@ export default function Channels() {
     load()
   }, [load])
 
+  const typeMap = Object.fromEntries(types.map((t) => [t.type, t]))
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-tight text-[#323130]">推送</h1>
-          <p className="mt-1 text-[12.5px] text-[#605e5c]">
-            配置一次渠道，在任务「成功」或「失败（重试用尽）」时按需推送。
+          <h1 className="text-[20px] font-semibold tracking-tight text-[var(--ink-1)]">推送渠道</h1>
+          <p className="mt-1 text-[13px] text-[var(--ink-2)]">
+            内置 13 种国内外通知渠道。在「任务」页给任务绑定渠道，支持成功 / 失败分别通知。
           </p>
         </div>
-        <ChannelForm types={types} onDone={load} />
+        {types.length > 0 ? <ChannelForm types={types} onDone={load} /> : null}
       </div>
 
       {err ? (
-        <Card hover={false} className="p-5">
-          <p className="text-[13px] text-[#a4262c]">{err}</p>
+        <Card className="p-4">
+          <p className="text-[13px] text-[var(--danger-text)]">{err}</p>
         </Card>
       ) : null}
 
       {!channels ? (
-        <div className="flex items-center gap-2 py-16 text-[13px] text-[#605e5c]">
+        <div className="flex items-center gap-2 py-16 text-[13px] text-[var(--ink-2)]">
           <Spinner /> 加载中…
         </div>
       ) : channels.length === 0 ? (
-        <Card hover={false}>
-          <Empty title="还没有推送渠道" hint="点「新建渠道」，支持 Bark、企业微信、钉钉、飞书、Telegram、Slack 等" />
+        <Card>
+          <Empty title="还没有推送渠道" hint="点右上角「新建渠道」，添加 Bark / 企微 / 钉钉 / 飞书 / Telegram 等通知方式" />
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {channels.map((ch) => (
             <ChannelCard
               key={ch.id}
               ch={ch}
-              typeMeta={types.find((t) => t.type === ch.type)}
+              typeMeta={typeMap[ch.type]}
               types={types}
               onChanged={load}
             />

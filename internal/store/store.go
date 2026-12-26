@@ -728,6 +728,8 @@ type Stats struct {
 	JobsEnabled  int64 `json:"jobs_enabled"`
 	Endpoints    int64 `json:"endpoints"`
 	Hourly       []int `json:"hourly"`
+	HourlyRuns   []int `json:"hourly_runs"`
+	HourlyFail   []int `json:"hourly_fail"`
 }
 
 func (s *Store) Stats() (*Stats, error) {
@@ -751,6 +753,22 @@ func (s *Store) Stats() (*Stats, error) {
 			var h, c int
 			if err := rows.Scan(&h, &c); err == nil && h >= 0 && h < 24 {
 				st.Hourly[23-h] = c
+			}
+		}
+	}
+
+	st.HourlyRuns = make([]int, 24)
+	st.HourlyFail = make([]int, 24)
+	rrows, err := s.db.Query(`SELECT CAST((?-created_at)/3600 AS INTEGER) AS h, COUNT(*),
+		SUM(CASE WHEN status IN ('failed','timeout','dead') THEN 1 ELSE 0 END)
+		FROM runs WHERE created_at>? GROUP BY h`, t, t-86400)
+	if err == nil {
+		defer rrows.Close()
+		for rrows.Next() {
+			var h, c, f int
+			if err := rrows.Scan(&h, &c, &f); err == nil && h >= 0 && h < 24 {
+				st.HourlyRuns[23-h] = c
+				st.HourlyFail[23-h] = f
 			}
 		}
 	}

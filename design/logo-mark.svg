@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="hd-bg" x1="8" y1="4" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1220" />
+      <stop offset="52%" stop-color="#142347" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <radialGradient id="hd-glow" cx="76%" cy="20%" r="60%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#2563EB" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hd-signal" x1="46" y1="18" x2="35" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#60A5FA" />
+    </linearGradient>
+    <linearGradient id="hd-border" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04" />
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#hd-bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#hd-glow)" />
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" stroke="url(#hd-border)" stroke-width="1" />
+
+  <!-- 入射 webhook 信号臂与节点（精确止步于核心外环边缘，避免穿插） -->
+  <path d="M44.5 19.5 L35.6 30.8" stroke="url(#hd-signal)" stroke-width="3.8" stroke-linecap="round" />
+  <circle cx="44.5" cy="19.5" r="4.8" fill="#38BDF8" />
+  <circle cx="44.5" cy="19.5" r="2" fill="#E0F2FE" fill-opacity="0.85" />
+
+  <!-- Dock 港湾弧 / 几何 h 钩 -->
+  <path
+    d="M18 15.5 V37.2 C18 45.2 24.1 49.5 32 49.5 C39.9 49.5 46 45.2 46 37.2 V34.8"
+    stroke="#F8FAFC"
+    stroke-width="5.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- 可靠就绪核心点 -->
+  <circle cx="32" cy="35.2" r="7.2" fill="#34D399" fill-opacity="0.20" />
+  <circle cx="32" cy="35.2" r="4.4" fill="#34D399" />
+</svg>

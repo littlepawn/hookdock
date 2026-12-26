@@ -368,6 +368,20 @@ func needPerm(w http.ResponseWriter, r *http.Request, perm string) bool {
 	return false
 }
 
+// needAnyPerm 校验请求是否拥有任一所需权限，避免串联调用 needPerm 时重复写入 403。
+func needAnyPerm(w http.ResponseWriter, r *http.Request, perms ...string) bool {
+	p := principalOf(r)
+	if p != nil {
+		for _, perm := range perms {
+			if p.can(perm) {
+				return true
+			}
+		}
+	}
+	writeErr(w, http.StatusForbidden, "该令牌缺少所需权限（需以下之一："+strings.Join(perms, " / ")+"）")
+	return false
+}
+
 // ---------- 限流 ----------
 
 type bucket struct {
@@ -1180,6 +1194,10 @@ func (s *Server) Routes(mux *http.ServeMux) {
 		p := principalOf(r)
 		eps, _ := s.st.ListEndpoints()
 		eps = s.scopedEndpoints(p, eps)
+		maskedEps := make([]store.Endpoint, len(eps))
+		for i := range eps {
+			maskedEps[i] = *maskEndpoint(&eps[i])
+		}
 		reqs, _ := s.st.ListRequests(0, 12, 0)
 		if len(p.Scopes) > 0 {
 			// scoped 令牌：最近请求只从其授权端点里取，避免越权预览
@@ -1206,7 +1224,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 			runs = kept
 		}
 		writeJSON(w, 200, map[string]any{
-			"stats": st, "endpoints": eps, "recent_requests": reqs, "recent_runs": runs,
+			"stats": st, "endpoints": maskedEps, "recent_requests": reqs, "recent_runs": runs,
 			"admin_required": s.adminToken != "" || s.hasTokens(),
 			"me":             p,
 		})
@@ -1299,7 +1317,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 				writeErrInternal(w, "保存端点失败", err)
 				return
 			}
-			writeJSON(w, 200, e)
+			writeJSON(w, 200, maskEndpoint(&e))
 		default:
 			writeErr(w, 405, "方法不允许")
 		}
@@ -1330,7 +1348,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 		if len(parts) == 1 {
 			switch r.Method {
 			case http.MethodGet:
-				if !needPerm(w, r, PermRequestRead) && !needPerm(w, r, PermJobRead) {
+				if !needAnyPerm(w, r, PermRequestRead, PermJobRead) {
 					return
 				}
 				writeJSON(w, 200, maskEndpoint(ep))
@@ -1366,7 +1384,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 				}
 				if v, ok := raw["title"]; ok {
 					sv, _ := v.(string)
-					if len(sv) > 200 {
+					if len([]rune(sv)) > 200 {
 						writeErr(w, 400, "title 过长：上限 200 字符")
 						return
 					}
@@ -1374,7 +1392,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 				}
 				if v, ok := raw["description"]; ok {
 					sv, _ := v.(string)
-					if len(sv) > 2000 {
+					if len([]rune(sv)) > 2000 {
 						writeErr(w, 400, "description 过长：上限 2000 字符")
 						return
 					}
@@ -1491,7 +1509,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 			writeJSON(w, 200, reqs)
 		case "rules":
 			if r.Method == http.MethodGet {
-				if !needPerm(w, r, PermJobRead) && !needPerm(w, r, PermRequestRead) {
+				if !needAnyPerm(w, r, PermJobRead, PermRequestRead) {
 					return
 				}
 				rs, err := s.st.ListRules(ep.ID)
@@ -1892,6 +1910,10 @@ func (s *Server) Routes(mux *http.ServeMux) {
 		}
 		switch parts[1] {
 		case "toggle":
+			if r.Method != http.MethodPost {
+				writeErr(w, 405, "方法不允许")
+				return
+			}
 			if !needPerm(w, r, PermJobWrite) {
 				return
 			}
@@ -1908,6 +1930,10 @@ func (s *Server) Routes(mux *http.ServeMux) {
 			}
 			writeJSON(w, 200, map[string]any{"ok": true, "enabled": enabled})
 		case "run":
+			if r.Method != http.MethodPost {
+				writeErr(w, 405, "方法不允许")
+				return
+			}
 			if !needPerm(w, r, PermJobWrite) {
 				return
 			}
@@ -1919,6 +1945,10 @@ func (s *Server) Routes(mux *http.ServeMux) {
 			s.hub.Publish("run.queued", map[string]any{"run_id": runID, "job_id": job.ID, "job_name": job.Name})
 			writeJSON(w, 200, map[string]any{"ok": true, "run_id": runID})
 		case "runs":
+			if r.Method != http.MethodGet {
+				writeErr(w, 405, "方法不允许")
+				return
+			}
 			if !needPerm(w, r, PermJobRead) {
 				return
 			}
@@ -2096,7 +2126,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 				Role    string   `json:"role"`
 				Perms   []string `json:"perms"`
 				Scopes  []string `json:"scopes"`
-				Note    string   `json:"note"`
+				Note    *string  `json:"note"`
 				Enabled *bool    `json:"enabled"`
 			}
 			if err := readJSON(r, &in); err != nil {
@@ -2135,8 +2165,8 @@ func (s *Server) Routes(mux *http.ServeMux) {
 				}
 				t.Scopes = in.Scopes
 			}
-			if in.Note != "" {
-				t.Note = in.Note
+			if in.Note != nil {
+				t.Note = *in.Note
 			}
 			if in.Enabled != nil {
 				t.Enabled = *in.Enabled

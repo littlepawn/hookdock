@@ -1,69 +1,72 @@
 import React from 'react'
 import { OPENAPI } from '../openapi.gen.js'
-import { Badge, Button, Card, CardBody, CardTitle, CopyButton } from '../components/ui.jsx'
+import { Badge, Card, CardBody, CardTitle, CopyButton, cx } from '../components/ui.jsx'
 
 const NAV = [
   ['overview', '概览'],
-  ['auth', '认证'],
+  ['auth', '认证与令牌'],
   ['hook', '接收事件'],
-  ['endpoints', '端点管理'],
-  ['rules', '规则'],
-  ['jobs', '任务'],
-  ['runs', '运行'],
-  ['errors', '错误码'],
+  ['inline', '内联下单'],
+  ['endpoints', '端点与规则'],
+  ['jobs', '任务与运行'],
+  ['channels', '推送渠道'],
+  ['openapi', 'OpenAPI 路径'],
 ]
 
 function Sec({ id, title, children }) {
   return (
-    <Card hover={false} id={`doc-${id}`} className="scroll-mt-24">
+    <Card id={`doc-${id}`} className="scroll-mt-20">
       <CardBody>
         <CardTitle>{title}</CardTitle>
-        <div className="mt-3 space-y-3 text-[13px] leading-relaxed text-[#323130]">{children}</div>
+        <div className="space-y-3 text-[13px] leading-relaxed text-[var(--ink-2)]">{children}</div>
       </CardBody>
     </Card>
   )
 }
 
 function Code({ children, label }) {
+  const txt = String(children).trim()
   return (
-    <div className="group relative">
+    <div className="relative">
       {label ? (
-        <p className="mb-1 text-[11.5px] font-semibold text-[#605e5c]">{label}</p>
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-[11.5px] font-medium text-[var(--ink-3)]">{label}</p>
+          <CopyButton text={txt} label="复制" variant="ghost" size="xs" />
+        </div>
       ) : null}
-      <pre className="scroll-thin overflow-auto rounded-md border border-[#e1e1e1] bg-[#faf9f8] p-3 font-mono text-[11.5px] leading-relaxed text-[#323130] whitespace-pre-wrap break-all">
-        {children}
+      <pre className="scroll-thin overflow-auto rounded-lg border border-[var(--border-1)] bg-[var(--bg-code)] p-3 font-mono text-[11.5px] leading-relaxed text-[var(--ink-1)] whitespace-pre-wrap break-all">
+        {txt}
       </pre>
-      <div className="absolute top-0 right-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-        <CopyButton text={String(children).trim()} />
-      </div>
     </div>
   )
 }
 
 export default function Docs({ origin }) {
   const [active, setActive] = React.useState('overview')
-  React.useEffect(() => {
-    const el = document.getElementById(`doc-${active}`)
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [active])
+  const base = origin || (typeof window !== 'undefined' ? window.location.origin : '')
+  const paths = Object.entries(OPENAPI?.paths || {})
 
-  const base = origin || window.location.origin
+  const jump = (id) => {
+    setActive(id)
+    const el = document.getElementById(`doc-${id}`)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[20px] font-semibold tracking-tight text-[#323130]">API 文档</h1>
-        <p className="mt-1 text-[12.5px] text-[#605e5c]">
-          机器可读版本：
+        <h1 className="text-[20px] font-semibold tracking-tight text-[var(--ink-1)]">API 文档</h1>
+        <p className="mt-1 text-[13px] text-[var(--ink-2)]">
+          当前版本 <Badge tone="blue">v{OPENAPI?.info?.version || '0.3.0'}</Badge> · 机器可读规范：{' '}
           <a
             href="/openapi.json"
-            className="rounded text-[#0078d4] hover:underline focus-visible:ring-2 focus-visible:ring-[#0078d4]"
+            className="text-[var(--accent-text)] hover:underline"
             target="_blank"
             rel="noreferrer"
           >
             /openapi.json
           </a>
-          （OpenAPI 3.1，可导入 Apifox / Postman / Insomnia）
+          （OpenAPI 3.1，可直接导入 Apifox / Postman / Insomnia）
         </p>
       </div>
 
@@ -71,13 +74,14 @@ export default function Docs({ origin }) {
         {NAV.map(([id, label]) => (
           <button
             key={id}
-            onClick={() => setActive(id)}
-            className={
-              'h-7 rounded-full px-3 text-[12px] font-semibold transition-all duration-150 ease-out active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4] focus-visible:ring-offset-2 ' +
-              (active === id
-                ? 'bg-[#0078d4] text-white shadow-fluent2'
-                : 'border border-[#e1e1e1] bg-white text-[#323130] hover:bg-[#f3f2f1]')
-            }
+            type="button"
+            onClick={() => jump(id)}
+            className={cx(
+              'h-8 rounded-lg border px-3 text-[12.5px] font-medium transition-colors',
+              active === id
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                : 'border-[var(--border-1)] bg-[var(--bg-surface)] text-[var(--ink-2)] hover:border-[var(--border-2)] hover:text-[var(--ink-1)]'
+            )}
           >
             {label}
           </button>
@@ -87,124 +91,110 @@ export default function Docs({ origin }) {
       <div className="space-y-4">
         <Sec id="overview" title="概览">
           <p>
-            hookdock 是 webhook 接收 + 定时任务网关：外部系统 POST 事件到 <code className="rounded bg-[#f3f2f1] px-1 font-mono text-[11.5px]">/hook/&lt;slug&gt;</code>
-            ，请求被完整记录；命中规则的请求自动生成定时任务并按计划执行 shell 命令。
+            hookdock 是现代 Webhook 接收 + 规则化定时任务网关：外部服务将请求 POST 到{' '}
+            <code className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11.5px] text-[var(--ink-1)]">
+              /hook/&lt;slug&gt;
+            </code>
+            ，全量留档；命中规则或携带内联任务指令的请求会生成带指数退避重试、超时杀进程树与死信重投的可靠任务。
           </p>
           <Code label="Base URL">{base}</Code>
-          <p>
-            管理 API 以 <code className="rounded bg-[#f3f2f1] px-1 font-mono text-[11.5px]">/api</code> 开头，全部需要管理员令牌；hook 接收接口按端点自身配置鉴权。完整 paths 见 openapi.json。
-          </p>
         </Sec>
 
-        <Sec id="auth" title="认证">
-          <p>管理 API 在请求头携带令牌（在页面右上角设置）：</p>
-          <Code label="Header">{`X-Admin-Token: <管理员令牌>`}</Code>
-          <p>hook 接收端点支持三种鉴权（端点设置里二选一，可不设即公开）：</p>
-          <ul className="ml-4 list-disc space-y-1">
-            <li>静态 Token：请求头 <code className="font-mono text-[11.5px]">X-Hook-Token</code> 等于端点 secret</li>
-            <li>HMAC 签名：<code className="font-mono text-[11.5px]">X-Hub-Signature-256: sha256=&lt;hex(HMAC-SHA256(body, secret))&gt;</code>（GitHub 风格）</li>
-            <li>无鉴权：secret 留空</li>
-          </ul>
+        <Sec id="auth" title="认证与令牌">
+          <p>
+            管理 API 与已启用令牌后的 Webhook 入口统一使用{' '}
+            <code className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11.5px] text-[var(--ink-1)]">
+              X-Api-Token
+            </code>{' '}
+            请求头（同时兼容旧版 <code className="font-mono text-[11.5px]">X-Admin-Token</code> 与{' '}
+            <code className="font-mono text-[11.5px]">Authorization: Bearer</code>；但 <code className="font-mono text-[11.5px]">/hook/</code> 路径为避免与端点自身鉴权混淆，只接受 <code className="font-mono text-[11.5px]">X-Api-Token</code> / <code className="font-mono text-[11.5px]">X-Admin-Token</code>）。
+          </p>
+          <Code label="管理接口 Header">{`X-Api-Token: hk_your_token_here`}</Code>
+          <p>
+            可在「令牌」页签发多角色（<code className="font-mono">sender</code> / <code className="font-mono">trigger</code> / <code className="font-mono">operator</code> / <code className="font-mono">admin</code>）、细粒度权限及端点作用域的令牌。
+          </p>
         </Sec>
 
         <Sec id="hook" title="接收事件">
-          <p>向端点推送事件，body 任意（JSON / form / 纯文本），命中规则即返回生成的任务：</p>
-          <Code label="请求">{`POST /hook/<slug>
-X-Hook-Token: <secret>
-Content-Type: application/json
-
-{"action":"deploy","repo":"看山工具"}`}</Code>
-          <Code label="响应 200">{`{
-  "ok": true,
-  "request_id": "rq_xxxx",
-  "matched_jobs": ["jb_xxxx"]
-}`}</Code>
+          <p>任意 HTTP 方法向端点发送请求都会记录 headers（脱敏）、query 与 body：</p>
+          <Code label="cURL 示例">{`curl -X POST '${base}/hook/demo' \\
+  -H 'Content-Type: application/json' \\
+  -H 'X-Api-Token: hk_...' \\
+  -d '{"action":"deploy","repo":"my-app"}'`}</Code>
           <p>
-            payload 支持 <code className="font-mono text-[11.5px]">{'{{ payload.action }}'}</code> 点路径与数组下标，在任务命令里做模板替换；任务实际执行时以任务创建时刻的 payload 为准。
+            若端点配置了 <code className="font-mono">auth=token</code>，需附带{' '}
+            <code className="font-mono">X-Hook-Token</code>；配置了{' '}
+            <code className="font-mono">auth=hmac</code>，需附带{' '}
+            <code className="font-mono">X-Hub-Signature-256: sha256=&lt;HMAC-SHA256&gt;</code>。
           </p>
         </Sec>
 
-        <Sec id="endpoints" title="端点管理">
-          <Code label="列出 / 新建">{`GET  /api/endpoints          → 端点数组（含 24h 请求计数）
-POST /api/endpoints          → body: {"name":"部署","slug":"deploy","secret":"","rate_limit":0}
-GET  /api/endpoints/<key>    → 单个端点
-GET  /api/endpoints/<key>/requests?limit=50   → 该端点请求列表
-GET  /api/endpoints/<key>/rules              → 该端点规则列表
-POST /api/endpoints/<key>/rules              → 新建规则`}</Code>
-          <p>字段说明：slug 即接收地址路径段（URL 安全）；secret 留空表示公开接收；rate_limit 为每分钟最大请求数，0 不限。</p>
-        </Sec>
-
-        <Sec id="rules" title="规则">
-          <p>规则决定「什么样的请求生成什么样的定时任务」：</p>
-          <Code label="新建规则">{`POST /api/endpoints/<key>/rules
-{
-  "name": "deploy 触发部署检查",
-  "match_type": "body",        // body | query | header
-  "match_key": "action",       // body 点路径 / query 名 / header 名
-  "match_op": "eq",            // eq | neq | contains | exists
-  "match_value": "deploy",
-  "schedule": "@every 5m",     // @every 30s / 5m / 2h 或 5 段 cron "0 3 * * *"
-  "exec_argv": ["/bin/sh","-c","deploy check {{ payload.repo }}"],
-  "timeout_sec": 60,
-  "max_attempts": 3
-}`}</Code>
-          <p>规则命中后立即创建任务并按 schedule 循环执行；修改规则用 <code className="font-mono text-[11.5px]">PUT /api/rules/&lt;id&gt;</code>，删除用 DELETE。</p>
-        </Sec>
-
-        <Sec id="jobs" title="任务">
-          <Code label="任务 API">{`GET  /api/jobs                        → 任务数组
-POST /api/jobs                        → 手工建任务（字段同规则）
-GET  /api/jobs/<id>                   → 单个任务
-POST /api/jobs/<id>/toggle            → 启用/暂停
-POST /api/jobs/<id>/run               → 立即运行一次
-GET  /api/jobs/<id>/runs?limit=100    → 该任务运行历史
-DELETE /api/jobs/<id>                 → 删除任务及运行记录`}</Code>
-          <p>调度器每秒扫描 next_run_at，到点入队；暂停的任务不再产生新运行。</p>
-        </Sec>
-
-        <Sec id="runs" title="运行与重试">
-          <Code label="运行 API">{`GET  /api/runs?limit=200              → 最近运行（全局）
-GET  /api/runs/<id>                   → 单次运行（含完整输出/退出码）
-POST /api/runs/<id>/retry             → 死信重投（重新入队，attempt 归 1）`}</Code>
+        <Sec id="inline" title="内联下单（hook.trigger）">
           <p>
-            运行状态机：queued → running → succeeded / failed / timeout；失败按指数退避自动重试（约 2^attempt 秒 + 抖动），attempt 用尽后进入 <Badge tone="red">dead</Badge>
-            ，可随时重投。执行超时会杀死整个进程组（含子进程），输出上限 256KB。
+            持有 <code className="font-mono">hook.trigger</code> 权限的令牌可在发送 webhook 时通过{' '}
+            <code className="font-mono">body.__job__</code> 或 <code className="font-mono">X-Hook-Job</code>{' '}
+            头直接创建任务，无需提前配置规则：
+          </p>
+          <Code label="JSON body.__job__ 示例">{`{
+  "service": "api",
+  "__job__": {
+    "name": "即时检查",
+    "schedule": "@every 1m",
+    "exec_argv": ["/bin/sh", "-c", "echo checking {{ payload.service }}"],
+    "oneshot": true
+  }
+}`}</Code>
+        </Sec>
+
+        <Sec id="endpoints" title="端点与规则">
+          <p>
+            端点 API 支持 CRUD（<code className="font-mono">/api/endpoints</code> 与{' '}
+            <code className="font-mono">/api/endpoints/:key</code>），返回值中的{' '}
+            <code className="font-mono">secret</code> 始终经过掩码脱敏；PUT 更新时原样回传掩码表示不修改原密钥。
+          </p>
+          <p>
+            规则支持 <code className="font-mono">body</code> / <code className="font-mono">query</code> /{' '}
+            <code className="font-mono">header</code> 三种来源与 <code className="font-mono">eq</code> /{' '}
+            <code className="font-mono">contains</code> / <code className="font-mono">prefix</code> /{' '}
+            <code className="font-mono">regex</code> / <code className="font-mono">exists</code> 五种匹配。
           </p>
         </Sec>
 
-        <Sec id="errors" title="错误码">
-          <ul className="ml-4 list-disc space-y-1">
-            <li><Badge tone="red">401</Badge> 缺失或错误的 X-Admin-Token / X-Hook-Token / HMAC 签名</li>
-            <li><Badge tone="gray">404</Badge> 端点（slug 不存在）或资源不存在</li>
-            <li><Badge tone="yellow">429</Badge> 超出端点每分钟限流</li>
-            <li><Badge tone="blue">413</Badge> 请求体超过 max_body 上限（内容被截断记录）</li>
-          </ul>
-          <p>实时事件流：GET /api/stream（SSE），事件类型 request.received / job.created / run.started / run.finished 等。</p>
+        <Sec id="jobs" title="任务与运行">
+          <p>
+            调度语法支持 <code className="font-mono">@every 30s</code>、<code className="font-mono">@every 5m</code>{' '}
+            及标准 5 段 cron（如 <code className="font-mono">0 3 * * *</code>）。失败执行按指数退避重试，耗尽次数进入死信状态，可通过{' '}
+            <code className="font-mono">POST /api/runs/:id/retry</code> 人工重投。
+          </p>
+        </Sec>
+
+        <Sec id="channels" title="推送渠道">
+          <p>
+            内置 Bark、企业微信、钉钉、飞书、Server 酱、PushPlus、Telegram、Slack、Discord、ntfy、Gotify、SMTP 邮件与通用 Webhook 共 13 种渠道。通过{' '}
+            <code className="font-mono">GET /api/channels/types</code> 查看各渠道字段定义。
+          </p>
+        </Sec>
+
+        <Sec id="openapi" title="OpenAPI 路径清单">
+          <div className="divide-y divide-[var(--border-1)] rounded-lg border border-[var(--border-1)]">
+            {paths.map(([p, methods]) => (
+              <div key={p} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <div className="flex flex-wrap gap-1">
+                  {Object.keys(methods).map((m) => (
+                    <Badge key={m} tone={m === 'get' ? 'blue' : m === 'delete' ? 'red' : 'green'}>
+                      {m.toUpperCase()}
+                    </Badge>
+                  ))}
+                </div>
+                <code className="font-mono text-[12px] text-[var(--ink-1)]">{p}</code>
+                <span className="ml-auto text-[12px] text-[var(--ink-3)]">
+                  {Object.values(methods)[0]?.summary || ''}
+                </span>
+              </div>
+            ))}
+          </div>
         </Sec>
       </div>
-
-      <Card hover={false}>
-        <CardBody>
-          <CardTitle>OpenAPI 原文</CardTitle>
-          <details className="mt-2">
-            <summary className="cursor-pointer rounded text-[12.5px] font-semibold text-[#0078d4] focus-visible:ring-2 focus-visible:ring-[#0078d4]">
-              展开 / 收起
-            </summary>
-            <pre className="scroll-thin mt-2 max-h-96 overflow-auto rounded-md border border-[#e1e1e1] bg-[#faf9f8] p-3 font-mono text-[11px] leading-relaxed text-[#323130]">
-              {OPENAPI}
-            </pre>
-          </details>
-          <div className="mt-3">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => navigator.clipboard.writeText(OPENAPI)}
-            >
-              复制 JSON
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
     </div>
   )
 }
